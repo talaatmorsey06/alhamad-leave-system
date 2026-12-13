@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>الحمد للتأمين العام — منظومة إصدار وثائق التأمين</title>
 <style>
 :root{--bg:#f4f6fa;--card:#fff;--tx:#1b2433;--mut:#5d6b82;--pri:#0f4c81;--pri2:#e6f0fa;--bd:#d5dce8;--ok:#1a7f4b;
@@ -797,6 +799,8 @@ th{background:var(--pri2);color:var(--pri)}
 </div>
 
 <script>
+if(window.top!==window.self){try{window.top.location=window.self.location}catch(e){document.documentElement.innerHTML=""}}
+
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt=n=>Number(n).toLocaleString("ar-EG",{minimumFractionDigits:2,maximumFractionDigits:2})+" ج.م";
@@ -900,6 +904,7 @@ setInterval(idleCheck,20000);
 function enter(){
  $("auth").hidden=true;$("app").hidden=false;
  $("who").textContent=me.tmp?"مدير مؤقت (لم يُحدَّد مدير بعد)":me.n+" ("+me.role+")";$("logout").hidden=!!me.tmp;$("tmpb").hidden=!(me.tmp||me.def);$("tmpt").textContent=me.def?"⚠ كلمة مرور المدير ما زالت الافتراضية، غيّرها الآن من «المستخدمون والصلاحيات».":"⚠ لم يتم تحديد مدير للنظام بعد.";
+ if(me.def){setTimeout(()=>{if(me&&me.def)openPw(true)},150)}
  $("dt").textContent=new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}).replace(/ /g,"-");
  const hasCar=PERMS.some(p=>p[0].startsWith("car")&&can(p[0])),ins=[],dep=[];
  if(can("gen")){dep.push("التأمينات العامة");ins.push(["sgen","وثائق التأمينات العامة"])}
