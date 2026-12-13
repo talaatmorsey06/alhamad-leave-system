@@ -643,7 +643,18 @@ th{background:var(--pri2);color:var(--pri)}
 <section id="p-rep" hidden>
  <div class="card np"><h2>التقارير</h2>
   <div class="grid"><div><label>من تاريخ</label><input type="date" id="rf"></div><div><label>إلى تاريخ</label><input type="date" id="rt"></div></div>
-  <div class="btns"><button class="btn" id="rgo">عرض التقرير</button><button class="btn alt" id="rxl">⬇ تنزيل Excel</button><button class="btn alt" data-print>طباعة</button></div></div>
+  <div class="btns"><button class="btn" id="rgo">عرض التقرير</button><button class="btn alt" id="rxl">⬇ تنزيل Excel</button><button class="btn alt" id="rxl_edit">✏️ تفعيل التعديل وتخصيص شيت Excel</button><button class="btn alt" data-print>طباعة</button></div></div>
+ <div class="card" id="rxl_editor" hidden>
+  <h2>تعديل وتخصيص شيت حافظة الإصدارات والملاحق قبل التنزيل</h2>
+  <p style="color:var(--mut);font-size:.88rem;margin-top:0">يمكنك تعديل أي خلية مباشرة في الجدول أدناه أو تحديد الأعمدة المطلوب تصديرها، ثم تنزيل ملف Excel (.xlsx) القابل للتعديل بالكامل.</p>
+  <div id="rxl_cols" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"></div>
+  <div class="scroll" style="max-height:420px;overflow:auto" id="rxl_tbl_wrap"></div>
+  <div class="btns" style="margin-top:12px">
+   <button class="btn" id="rxl_dl_edited">⬇ تنزيل شيت Excel المعدّل (.xlsx)</button>
+   <button class="btn alt" id="rxl_add_row">+ إضافة صف جديد</button>
+   <button class="btn alt" id="rxl_close">إغلاق</button>
+  </div>
+ </div>
  <div class="card" id="rout"></div>
 </section>
 
@@ -1679,11 +1690,78 @@ function dlXlsx(name,sheets){
  a.href=url;a.download=name+"-"+today()+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
 const dStatus=d=>d.closed?"ملغاة":d.end>=today()?"سارية":"منتهية";
+const REP_COLS=[
+ ["branch","الفرع",d=>"مدينة نصر"],
+ ["cur","فرع التأمين",d=>d.cur=="car"?"سيارات تكميلي":"حريق / عام"],
+ ["kind","نوع الوثيقة",d=>d.cur=="car"?d.f.use:d.f.kind],
+ ["no","رقم الوثيقة",d=>d.no],
+ ["endNo","رقم الملحق",d=>d.endNo||0],
+ ["renNo","رقم التجديد",d=>d.renewals||0],
+ ["mov","نوع الحركة",d=>d.closed?"ملغاة":d.renewals?"تجديد":"وثيقة جديدة"],
+ ["name","اسم المشترك",d=>d.f.name],
+ ["bene","اسم المستفيد",d=>d.f.bene||d.f.name],
+ ["holder","اسم الحائز",d=>d.f.holder||""],
+ ["date","تاريخ الاصدار",d=>d.date],
+ ["start","تاريخ البدء",d=>d.f.start],
+ ["end","تاريخ الانتهاء",d=>d.end],
+ ["sum","مبلغ التأمين",d=>+d.f.sum||0],
+ ["curr","العملة",d=>"جنيه مصري"],
+ ["prem","صافي القسط",d=>+((d.pm?d.pm.due:d.c.prem)||0)],
+ ["stamp","نصف الدمغة النسبية",d=>+(d.c.stamp||0)],
+ ["sup","إشراف و رقابة",d=>+(d.c.sup||0)],
+ ["fee","مصاريف الاصدار",d=>+(d.c.fee||0)],
+ ["tot","إجمالي القسط (ج.م)",d=>+d.c.tot||0],
+ ["prod","حالة إنتاجية",d=>d.f.prod||"مباشر"],
+ ["month","شهر الاصدار",d=>d.date.slice(0,7)],
+ ["status","حالة الوثيقة",d=>dStatus(d)],
+ ["gov","GOVERNORATE",d=>d.f.gov||"—"],
+ ["by","Created by",d=>d.by],
+ ["notes","Notes",d=>d.notes||""]
+];
+let repEditHeaders=[],repEditRows=[];
+function buildRepDataset(){
+ const a=$("rf").value||"0000-00-00",b=$("rt").value||"9999-99-99";
+ const l=docs.filter(d=>d.date>=a&&d.date<=b);
+ repEditHeaders=REP_COLS.map(c=>c[1]);
+ repEditRows=l.map(d=>REP_COLS.map(c=>c[2](d)));
+}
+function renderRepEditor(){
+ $("rxl_cols").innerHTML=REP_COLS.map((c,i)=>`<label style="font-size:.82rem;background:#f1f5f9;padding:4px 8px;border-radius:6px;cursor:pointer"><input type="checkbox" data-rcol="${i}" checked style="width:auto;margin-left:4px">${esc(c[1])}</label>`).join("");
+ function drawTbl(){
+  const sel=[...$("rxl_cols").querySelectorAll("[data-rcol]:checked")].map(x=>+x.dataset.rcol);
+  let html=`<table><thead><tr>${sel.map(ci=>`<th>${esc(repEditHeaders[ci])}</th>`).join("")}<th>حذف</th></tr></thead><tbody>`;
+  repEditRows.forEach((row,ri)=>{
+   html+=`<tr>${sel.map(ci=>`<td contenteditable="true" data-rr="${ri}" data-rc="${ci}" style="background:#fff;min-width:90px">${esc(row[ci])}</td>`).join("")}<td><button type="button" class="btn sm red" data-rdel="${ri}">✕</button></td></tr>`;
+  });
+  html+=`</tbody></table>`;
+  $("rxl_tbl_wrap").innerHTML=html;
+  $("rxl_tbl_wrap").querySelectorAll("[contenteditable]").forEach(td=>{
+   td.oninput=()=>{
+    const r=+td.dataset.rr,c=+td.dataset.rc,val=td.textContent.trim();
+    repEditRows[r][c]=(val!==""&&!isNaN(val)&&typeof repEditRows[r][c]==="number")?+val:val;
+   };
+  });
+  $("rxl_tbl_wrap").querySelectorAll("[data-rdel]").forEach(btn=>{
+   btn.onclick=()=>{repEditRows.splice(+btn.dataset.rdel,1);drawTbl()};
+  });
+ }
+ $("rxl_cols").onchange=drawTbl;
+ $("rxl_add_row").onclick=()=>{repEditRows.push(REP_COLS.map(()=>""));drawTbl()};
+ $("rxl_dl_edited").onclick=()=>{
+  const sel=[...$("rxl_cols").querySelectorAll("[data-rcol]:checked")].map(x=>+x.dataset.rcol);
+  if(!sel.length)return;
+  const det=[sel.map(ci=>repEditHeaders[ci]),...repEditRows.map(r=>sel.map(ci=>r[ci]))];
+  const a=$("rf").value||"0000-00-00",b=$("rt").value||"9999-99-99";
+  const baseSheets=docSheets(docs.filter(d=>d.date>=a&&d.date<=b));
+  dlXlsx("policies-report-editable",[{name:"حافظة الإصدارات (معدّل)",rows:det},baseSheets[0]]);
+ };
+ drawTbl();
+}
 function docSheets(l){
- const det=[["رقم الوثيقة","القسم","النوع","العميل","تاريخ الإصدار","تاريخ البداية","تاريخ النهاية","المدة (شهر)","الإجمالي (ج.م)","الحالة","المُصدِر","المنتج"]].concat(l.map(d=>[d.no,d.cur=="car"?"سيارات":"تأمينات عامة",d.cur=="car"?d.f.use:d.f.kind,d.f.name,d.date,d.f.start,d.end,+d.f.months||0,+d.c.tot||0,dStatus(d),d.by,d.f.prod||"مباشر"]));
+ const det=[REP_COLS.map(c=>c[1])].concat(l.map(d=>REP_COLS.map(c=>c[2](d))));
  const grp=(t,fn)=>{const m={};l.forEach(d=>{const k=fn(d);m[k]=m[k]||{n:0,t:0};m[k].n++;m[k].t+=+d.c.tot||0});return Object.entries(m).map(([k,x])=>[t,k,x.n,x.t])};
  const sum=[["التصنيف","البند","العدد","الإجمالي (ج.م)"],...grp("حسب النوع",d=>d.cur=="car"?"تأمين السيارات":"عام — "+d.f.kind),...grp("حسب المُصدِر",d=>d.by),...grp("حسب الشهر",d=>d.date.slice(0,7)),...grp("حسب المنتج",d=>d.f.prod||"مباشر"),...grp("حسب الحالة",dStatus)];
- return[{name:"الملخص",rows:sum},{name:"الوثائق",rows:det}];
+ return[{name:"الملخص",rows:sum},{name:"حافظة الإصدارات",rows:det}];
 }
 function repSheets(){const a=$("rf").value||"0000-00-00",b=$("rt").value||"9999-99-99";return docSheets(docs.filter(d=>d.date>=a&&d.date<=b))}
 function distSheets(){const a=$("rt_d1").value||"0000-00-00",b=$("rt_d2").value||"9999-99-99";return docSheets(rtDocs().filter(d=>d.date>=a&&d.date<=b))}
@@ -1696,6 +1774,14 @@ function crepSheets(){
  return[{name:"الملخص",rows:sum},{name:"المطالبات",rows:det}];
 }
 $("rxl").onclick=()=>{if(can("rep"))dlXlsx("policies-report",repSheets())};
+$("rxl_edit").onclick=()=>{
+ if(!can("rep"))return;
+ buildRepDataset();
+ renderRepEditor();
+ $("rxl_editor").hidden=false;
+ $("rxl_editor").scrollIntoView({behavior:"smooth"});
+};
+$("rxl_close").onclick=()=>{$("rxl_editor").hidden=true};
 $("cxl").onclick=()=>{if(can("rep"))dlXlsx("claims-report",crepSheets())};
 $("rt_xl").onclick=()=>{if(prtSel=="D")dlXlsx("policy-distribution",distSheets())};
 /* ---------- password change + security page ---------- */
