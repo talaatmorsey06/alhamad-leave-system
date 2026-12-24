@@ -1838,12 +1838,20 @@ function xlsxBytes(sheets){
  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',NS='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
  const sx=sh=>{
   const w=[];sh.rows.forEach(r=>r.forEach((c,i)=>{w[i]=Math.min(45,Math.max(w[i]||10,String(c==null?"":c).length+3))}));
+  const hn=sh.hdr||1;
   const rows=sh.rows.map((r,ri)=>`<row r="${ri+1}">`+r.map((c,ci)=>{
    const ref=xcol(ci)+(ri+1);
-   if(typeof c=="number"&&isFinite(c))return`<c r="${ref}" s="${ri==0?1:2}"><v>${c}</v></c>`;
-   return`<c r="${ref}" t="inlineStr" s="${ri==0?1:0}"><is><t xml:space="preserve">${xe(c==null?"":c)}</t></is></c>`;
+   if(c&&typeof c=="object"){
+    const st=c.s==null?4:c.s;
+    if(c.f)return`<c r="${ref}" s="${st}"><f>${xe(c.f)}</f><v>${c.v}</v></c>`;
+    if(typeof c.v!="number")return`<c r="${ref}" t="inlineStr" s="${st}"><is><t xml:space="preserve">${xe(c.v==null?"":c.v)}</t></is></c>`;
+    return`<c r="${ref}" s="${st}"><v>${c.v}</v></c>`;
+   }
+   if(typeof c=="number"&&isFinite(c))return`<c r="${ref}" s="${ri<hn?1:(sh.rec?6:2)}"><v>${c}</v></c>`;
+   return`<c r="${ref}" t="inlineStr" s="${ri<hn?1:(sh.rec?4:0)}"><is><t xml:space="preserve">${xe(c==null?"":c)}</t></is></c>`;
   }).join("")+"</row>").join("");
-  return H+`<worksheet ${NS}><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><cols>${w.map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData></worksheet>`;
+  const colw=sh.cols||w;const pane=sh.freeze?`<pane ySplit="${sh.freeze}" topLeftCell="A${sh.freeze+1}" activePane="bottomLeft" state="frozen"/>`:"";
+  return H+`<worksheet ${NS}><sheetViews><sheetView rightToLeft="1" workbookViewId="0"${sh.rec?' zoomScale="85"':""}>${pane}</sheetView></sheetViews><cols>${colw.map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData></worksheet>`;
  };
  const names=sheets.map((x,i)=>xe(String(x.name).replace(/[\\\/?*\[\]:]/g," ").slice(0,31)||"Sheet"+(i+1)));
  const files=[
@@ -1851,7 +1859,7 @@ function xlsxBytes(sheets){
   {name:"_rels/.rels",data:H+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
   {name:"xl/workbook.xml",data:H+`<workbook ${NS} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>`+names.map((n,i)=>`<sheet name="${n}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")+`</sheets></workbook>`},
   {name:"xl/_rels/workbook.xml.rels",data:H+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`+sheets.map((x,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")+`<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
-  {name:"xl/styles.xml",data:H+`<styleSheet ${NS}><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E2F3"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`}
+  {name:"xl/styles.xml",data:H+`<styleSheet ${NS}><numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="d/m/yyyy"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E2F3"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF808080"/></left><right style="thin"><color rgb="FF808080"/></right><top style="thin"><color rgb="FF808080"/></top><bottom style="thin"><color rgb="FF808080"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`}
  ].concat(sheets.map((x,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:sx(x)})));
  return zipStore(files);
 }
@@ -1860,46 +1868,111 @@ function dlXlsx(name,sheets){
  a.href=url;a.download=name+"-"+today()+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
 const dStatus=d=>d.closed?"ملغاة":d.end>=today()?"سارية":"منتهية";
+const RI_RET=25;
+const ETS={chg:"تغيير",add:"اضافة",ext:"امتداد سريان",red:"تقليل فترة",ren:"تجديد",int:"اسناد داخلي",cls:"الغاء/تصفية",clsf:"الغاء"};
+const U_=v=>v==null||v===""?"_":v;
+const dSer=iso=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso||"");return m?Math.round((Date.UTC(+m[1],+m[2]-1,+m[3])-Date.UTC(1899,11,30))/864e5):null};
+const r2=v=>Math.round((+v||0)*100)/100;
+const feeV=(x,n)=>{const f=x.d.pm&&x.d.pm.fees&&x.d.pm.fees.find(z=>z[0]==n);return f?+f[1]||0:0};
+const xNet=x=>x.e?+x.e.amt||0:+((x.d.pm?x.d.pm.due:x.d.c.prem)||0);
+const xTot=x=>x.e?(+x.e.amt||0)+(+x.e.fees||0):+x.d.c.tot||0;
+const xAdm=x=>x.e?+(x.e.data&&x.e.data.admin)||0:+((x.d.pm?x.d.pm.admin:x.d.c.fee)||0);
+const xPct=(x,n,p)=>x.e?xNet(x)*p/100:feeV(x,n);
+const xRes=x=>r2(xTot(x)-xNet(x)-xPct(x,"نصف الدمغة النسبية",5.5)-xPct(x,"رسوم الإشراف والرقابة",.6)-xPct(x,"مقابل اعتماد ومراجعة",.1)-xPct(x,"اشتراك ضمان حملة الوثائق",.2)-xAdm(x));
+const riRet=x=>{const g=x.d.ra&&x.d.ra.groups;if(!g||!g.length)return RI_RET;try{const nm=+((x.d.pm?x.d.pm.due:x.d.c.prem)||0);let c=0;g.forEach(z=>{c+=raCalc(z,x.d).cPr});return nm>0?Math.round(Math.min(100,Math.max(0,100-c/nm*100))*100)/100:RI_RET}catch(e){return RI_RET}};
+const xTax=x=>x.e||!x.d.pm?xRes(x):r2(feeV(x,"ضريبة الدمغة النوعية"));
+const xRate=x=>{const f=x.d.f,p=x.d.pm;if(!p)return"";const sm=+f.sum||0;return sm>0&&p.annual?Math.round(p.annual/sm*1e6)/1e4:(p.rows&&p.rows[0]?+p.rows[0].rate||"":"")};
 const REP_COLS=[
- ["branch","الفرع",d=>"مدينة نصر"],
- ["cur","فرع التأمين",d=>d.cur=="car"?"سيارات تكميلي":"حريق / عام"],
- ["kind","نوع الوثيقة",d=>d.cur=="car"?d.f.use:d.f.kind],
- ["no","رقم الوثيقة",d=>d.no],
- ["endNo","رقم الملحق",d=>d.endNo||0],
- ["renNo","رقم التجديد",d=>d.renewals||0],
- ["mov","نوع الحركة",d=>d.closed?"ملغاة":d.renewals?"تجديد":"وثيقة جديدة"],
- ["name","اسم المشترك",d=>d.f.name],
- ["bene","اسم المستفيد",d=>d.f.bene||d.f.name],
- ["holder","اسم الحائز",d=>d.f.holder||""],
- ["date","تاريخ الاصدار",d=>d.date],
- ["start","تاريخ البدء",d=>d.f.start],
- ["end","تاريخ الانتهاء",d=>d.end],
- ["sum","مبلغ التأمين",d=>+d.f.sum||0],
- ["curr","العملة",d=>"جنيه مصري"],
- ["prem","صافي القسط",d=>+((d.pm?d.pm.due:d.c.prem)||0)],
- ["stamp","نصف الدمغة النسبية",d=>+(d.c.stamp||0)],
- ["sup","إشراف و رقابة",d=>+(d.c.sup||0)],
- ["fee","مصاريف الاصدار",d=>+(d.c.fee||0)],
- ["tot","إجمالي القسط (ج.م)",d=>+d.c.tot||0],
- ["prod","حالة إنتاجية",d=>d.f.prod||"مباشر"],
- ["month","شهر الاصدار",d=>d.date.slice(0,7)],
- ["status","حالة الوثيقة",d=>dStatus(d)],
- ["gov","GOVERNORATE",d=>d.f.gov||"—"],
- ["by","Created by",d=>d.by],
- ["notes","Notes",d=>d.notes||""]
+ ["seq","م",x=>x.seq,"i"],
+ ["branch","الفرع",x=>"مدينة نصر"],
+ ["no","رقم الوثيقه / الملحق",x=>x.d.no],
+ ["endNo","رقم الملحق",x=>x.e?x.e.no:"_"],
+ ["mov","نوع الحركه",x=>x.e?(ETS[x.e.type]||ET[x.e.type]||x.e.type):(x.d.renewals?"تجديد":"اصدار")],
+ ["kind","نوع الوثيقه",x=>x.d.cur=="car"?x.d.f.use:x.d.f.kind],
+ ["date","تاريخ الإصدار",x=>x.e?x.e.date:x.d.date,"d"],
+ ["start","بداية التأمين",x=>x.e&&x.e.eff?x.e.eff:x.d.f.start,"d"],
+ ["end","نهاية التأمين",x=>x.e&&x.e.data&&x.e.data.newEnd?x.e.data.newEnd:x.d.end,"d"],
+ ["prod","الحاله الإنتاجيه",x=>x.d.f.prod||"مباشر"],
+ ["name","إسم المشترك",x=>x.d.f.name],
+ ["holder","حيازة",x=>x.d.f.holder||x.d.f.insured],
+ ["bene","المستفيد",x=>x.d.f.bene],
+ ["addr","العنوان",x=>x.d.f.addr],
+ ["nid","رقم قومى- سجل تجارى",x=>x.d.f.nid],
+ ["brand","الماركه",x=>x.d.f.brand],
+ ["model","الطراز",x=>x.d.f.model],
+ ["year","الموديل",x=>x.d.f.year],
+ ["body","شكل الهيكل",x=>x.d.f.body],
+ ["cover","نوع التغطيه",x=>x.d.cur=="car"?(x.d.f.cover||"تكميلى"):""],
+ ["plate","رقم اللوحه",x=>x.d.f.plate],
+ ["chassis","رقم الشاسيه",x=>x.d.f.chassis],
+ ["motor","رقم الموتور ",x=>x.d.f.motor],
+ ["sum","مبلغ التأمين",x=>x.e?"":+x.d.f.sum||0,"i"],
+ ["ded","التحمل",x=>dedText(x.d.f)],
+ ["rawp","السعر الصافي",x=>""],
+ ["rate","السعر الإجمالي",x=>xRate(x),"n"],
+ ["net","الإشتراك الصافي",x=>r2(xNet(x)),"n"],
+ ["stamp","نصف الدمغه النسبيه",x=>r2(xPct(x,"نصف الدمغة النسبية",5.5)),"n"],
+ ["tax","الضريبه النوعيه",x=>xTax(x),"n"],
+ ["sup","مصاريف الإشراف",x=>r2(xPct(x,"رسوم الإشراف والرقابة",.6)),"n"],
+ ["rev","رسوم المراجعة والاعتماد ",x=>r2(xPct(x,"مقابل اعتماد ومراجعة",.1)),"n"],
+ ["fund","صندوق تأمين حملة الوثائق",x=>r2(xPct(x,"اشتراك ضمان حملة الوثائق",.2)),"n"],
+ ["adm","مصاريف الإصدار",x=>r2(xAdm(x)),"n"],
+ ["tot","الإشتراك الإجمالي",x=>r2(xTot(x)),"n"],
+ ["grp","المجموعه",x=>""],
+ ["road","رقم حافظة أخطار الطريق",x=>""],
+ ["ren","تجديدات",x=>x.e?"":(x.d.renewals||"")],
+ ["cpct","نسبة العموله",x=>{const p=x.d.pm;return !x.e&&p&&p.comm&&p.due?Math.round(p.comm/p.due*1e4)/100:""},"n"],
+ ["comm","العموله",x=>!x.e&&x.d.pm&&x.d.pm.comm?r2(x.d.pm.comm):"","n"],
+ ["ri1","إعادة التأمين",x=>r2(xNet(x)*riRet(x)/100),"f"],
+ ["ri2","",x=>r2(xNet(x)*(100-riRet(x))/100),"f"],
+ ["ri3","",x=>0,"f"],
+ ["notes","ملاحظات",x=>(x.e?x.e.notes:x.d.notes)||""],
+ ["mart","رسوم صندوق تكريم الشهداء",x=>x.e||!x.d.pm?0:r2(feeV(x,"رسوم صندوق تكريم الشهداء")),"n"]
 ];
 let repEditHeaders=[],repEditRows=[];
+function recItems(l,el){
+ const it=l.map(d=>({d}));
+ (el||[]).forEach(e=>{const d=docs.find(z=>z.no==e.pno);if(d)it.push({d,e})});
+ it.sort((a,b)=>{const x=a.e?a.e.date:a.d.date,y=b.e?b.e.date:b.d.date;return x>y?1:x<y?-1:0});
+ it.forEach((x,i)=>x.seq=i+1);return it;
+}
+function repEnds(a,b){return ends.filter(e=>e.date>=a&&e.date<=b)}
+const recRaw=items=>items.map(x=>{const a=REP_COLS.map(c=>c[2](x));a.rip=riRet(x);return a});
+function recSheet(raw,sel){
+ const ix=k=>REP_COLS.findIndex(c=>c[0]==k),pos=k=>sel.indexOf(ix(k)),Lt=k=>pos(k)<0?null:xcol(pos(k));
+ const iNet=ix("net"),pcts=[...new Set(raw.map(r=>r.rip==null?RI_RET:r.rip))];
+ const one=pcts.length==1?pcts[0]:null;
+ const hdr=sel.map(ci=>REP_COLS[ci][1]);
+ const rows=[hdr,sel.map(ci=>{const k=REP_COLS[ci][0];return k=="ri1"?(one==null?"إحتفاظ":"إحتفاظ "+one+" %"):k=="ri2"?(one==null?"إعادة":"إعادة "+(100-one)+" %"):k=="ri3"?"إحتفاظ إضافي":"_"})];
+ raw.forEach((r,ri)=>{
+  const R=ri+3,net=+r[iNet]||0,pc=r.rip==null?RI_RET:r.rip;
+  rows.push(sel.map(ci=>{
+   const c=REP_COLS[ci],k=c[3],v=r[ci];
+   if(k=="d"){const d=dSer(v);return d==null?{v:"_",s:4}:{v:d,s:3}}
+   if(k=="f"){
+    const val=c[0]=="ri1"?r2(net*pc/100):c[0]=="ri2"?r2(net*(100-pc)/100):0;
+    const N=Lt("net"),A=Lt("ri1"),B=Lt("ri2");
+    const f=!N?null:c[0]=="ri1"?`${N}${R}*${pc}%`:c[0]=="ri2"?`${N}${R}*${r2(100-pc)}%`:(A&&B?`${N}${R}-(${A}${R}+${B}${R})`:null);
+    return f?{v:val,f,s:6}:{v:val,s:6};
+   }
+   if(k=="n"||k=="i"){return v===""||v==null?{v:"",s:4}:{v:+v||0,s:k=="i"?5:6}}
+   return{v:U_(v),s:4};
+  }));
+ });
+ const W={seq:6,branch:10,no:33,endNo:34,mov:16,kind:12,date:14,start:14,end:14,prod:28,name:34,holder:30,bene:30,addr:40,nid:20,brand:14,model:16,year:10,body:14,cover:11,plate:14,chassis:22,motor:20,sum:14,ded:10,rawp:9,rate:10,net:16,stamp:14,tax:14,sup:14,rev:14,fund:14,adm:12,tot:16,grp:12,road:20,ren:10,cpct:12,comm:12,ri1:16,ri2:16,ri3:16,notes:26,mart:20};
+ return{name:"Record",rec:true,hdr:2,freeze:2,cols:sel.map(ci=>W[REP_COLS[ci][0]]||14),rows};
+}
 function buildRepDataset(){
  const a=$("rf").value||"0000-00-00",b=$("rt").value||"9999-99-99";
  const l=docs.filter(d=>d.date>=a&&d.date<=b);
  repEditHeaders=REP_COLS.map(c=>c[1]);
- repEditRows=l.map(d=>REP_COLS.map(c=>c[2](d)));
+ repEditRows=recRaw(recItems(l,repEnds(a,b)));
 }
 function renderRepEditor(){
- $("rxl_cols").innerHTML=REP_COLS.map((c,i)=>`<label style="font-size:.82rem;background:#f1f5f9;padding:4px 8px;border-radius:6px;cursor:pointer"><input type="checkbox" data-rcol="${i}" checked style="width:auto;margin-left:4px">${esc(c[1])}</label>`).join("");
+ $("rxl_cols").innerHTML=REP_COLS.map((c,i)=>`<label style="font-size:.82rem;background:#f1f5f9;padding:4px 8px;border-radius:6px;cursor:pointer"><input type="checkbox" data-rcol="${i}" checked style="width:auto;margin-left:4px">${esc(c[1]||({ri2:"إعادة 75%",ri3:"احتفاظ إضافي"})[c[0]])}</label>`).join("");
  function drawTbl(){
   const sel=[...$("rxl_cols").querySelectorAll("[data-rcol]:checked")].map(x=>+x.dataset.rcol);
-  let html=`<table><thead><tr>${sel.map(ci=>`<th>${esc(repEditHeaders[ci])}</th>`).join("")}<th>حذف</th></tr></thead><tbody>`;
+  let html=`<table><thead><tr>${sel.map(ci=>`<th>${esc(repEditHeaders[ci]||REP_COLS[ci][0])}</th>`).join("")}<th>حذف</th></tr></thead><tbody>`;
   repEditRows.forEach((row,ri)=>{
    html+=`<tr>${sel.map(ci=>`<td contenteditable="true" data-rr="${ri}" data-rc="${ci}" style="background:#fff;min-width:90px">${esc(row[ci])}</td>`).join("")}<td><button type="button" class="btn sm red" data-rdel="${ri}">✕</button></td></tr>`;
   });
@@ -1916,24 +1989,23 @@ function renderRepEditor(){
   });
  }
  $("rxl_cols").onchange=drawTbl;
- $("rxl_add_row").onclick=()=>{repEditRows.push(REP_COLS.map(()=>""));drawTbl()};
+ $("rxl_add_row").onclick=()=>{const z=REP_COLS.map(()=>"");z.rip=RI_RET;repEditRows.push(z);drawTbl()};
  $("rxl_dl_edited").onclick=()=>{
   const sel=[...$("rxl_cols").querySelectorAll("[data-rcol]:checked")].map(x=>+x.dataset.rcol);
   if(!sel.length)return;
-  const det=[sel.map(ci=>repEditHeaders[ci]),...repEditRows.map(r=>sel.map(ci=>r[ci]))];
   const a=$("rf").value||"0000-00-00",b=$("rt").value||"9999-99-99";
-  const baseSheets=docSheets(docs.filter(d=>d.date>=a&&d.date<=b));
-  dlXlsx("policies-report-editable",[{name:"حافظة الإصدارات (معدّل)",rows:det},baseSheets[0]]);
+  const baseSheets=docSheets(docs.filter(d=>d.date>=a&&d.date<=b),repEnds(a,b));
+  dlXlsx("policies-report-editable",[recSheet(repEditRows,sel),baseSheets[1]]);
  };
  drawTbl();
 }
-function docSheets(l){
- const det=[REP_COLS.map(c=>c[1])].concat(l.map(d=>REP_COLS.map(c=>c[2](d))));
+function docSheets(l,el){
+ const rec=recSheet(recRaw(recItems(l,el)),REP_COLS.map((c,i)=>i));
  const grp=(t,fn)=>{const m={};l.forEach(d=>{const k=fn(d);m[k]=m[k]||{n:0,t:0};m[k].n++;m[k].t+=+d.c.tot||0});return Object.entries(m).map(([k,x])=>[t,k,x.n,x.t])};
  const sum=[["التصنيف","البند","العدد","الإجمالي (ج.م)"],...grp("حسب النوع",d=>d.cur=="car"?"تأمين السيارات":"عام — "+d.f.kind),...grp("حسب المُصدِر",d=>d.by),...grp("حسب الشهر",d=>d.date.slice(0,7)),...grp("حسب المنتج",d=>d.f.prod||"مباشر"),...grp("حسب الحالة",dStatus)];
- return[{name:"الملخص",rows:sum},{name:"حافظة الإصدارات",rows:det}];
+ return[rec,{name:"الملخص",rows:sum}];
 }
-function repSheets(){const a=$("rf").value||"0000-00-00",b=$("rt").value||"9999-99-99";return docSheets(docs.filter(d=>d.date>=a&&d.date<=b))}
+function repSheets(){const a=$("rf").value||"0000-00-00",b=$("rt").value||"9999-99-99";return docSheets(docs.filter(d=>d.date>=a&&d.date<=b),repEnds(a,b))}
 function distSheets(){const a=$("rt_d1").value||"0000-00-00",b=$("rt_d2").value||"9999-99-99";return docSheets(rtDocs().filter(d=>d.date>=a&&d.date<=b))}
 function crepSheets(){
  const a=$("cf").value||"0000-00-00",b=$("ct").value||"9999-99-99",st=$("cs").value,ty=$("cty").value;
